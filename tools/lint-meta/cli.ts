@@ -1,21 +1,56 @@
 /**
- * Static checks for files ESLint can't parse as JavaScript:
+ * Static checks for files and cross-file contracts ESLint cannot check alone:
  *
  *   pnpm lint:meta
  *   pnpm lint:meta --list-rules
- *   pnpm lint:meta:verify
+ *   pnpm generate:lint-meta-docs
  *
  * Rule catalog: tools/lint-meta/RULES.md
- * Exits non-zero on any violation. Runs in pre-push and CI.
+ * Exits non-zero on any violation or stale RULES.md.
  */
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { buildContext } from './context';
+import { renderRulesMd } from './generate-rules-md';
 import { META_RULES } from './registry';
 import { printRuleCatalog, runMetaRules, runMetaRulesAsync } from './runner';
+import type { IViolation } from './types';
 
 const ROOT = resolve(process.cwd());
+const RULES_MD_PATH = join(dirname(fileURLToPath(import.meta.url)), 'RULES.md');
+
+function checkRulesMdFreshness(): IViolation[] {
+  const expected = renderRulesMd();
+  let current: string;
+
+  try {
+    current = readFileSync(RULES_MD_PATH, 'utf8');
+  } catch {
+    return [
+      {
+        file: 'tools/lint-meta/RULES.md',
+        rule: 'rules-md-freshness',
+        message: 'RULES.md is missing. Run `pnpm generate:lint-meta-docs`.',
+      },
+    ];
+  }
+
+  // A Windows checkout may write RULES.md with CRLF; only content counts.
+  if (current.replace(/\r\n/g, '\n') !== expected) {
+    return [
+      {
+        file: 'tools/lint-meta/RULES.md',
+        rule: 'rules-md-freshness',
+        message:
+          'RULES.md is out of date with tools/lint-meta/registry.ts. Run `pnpm generate:lint-meta-docs`.',
+      },
+    ];
+  }
+
+  return [];
+}
 
 async function main(): Promise<void> {
   if (process.argv.includes('--list-rules')) {
@@ -23,12 +58,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Both passes always run. `--verify` is accepted (the lint:meta:verify script
-  // passes it) but is now a no-op: async rules like eslint-config-no-warn, which
-  // needs ESLint's resolved config, must run on every lint:meta, not only in CI.
   const ctx = buildContext(ROOT);
 
   const violations = [
+    ...checkRulesMdFreshness(),
     ...runMetaRules(META_RULES, ctx),
     ...(await runMetaRulesAsync(META_RULES, ctx)),
   ];
@@ -41,7 +74,8 @@ async function main(): Promise<void> {
   console.error(`[lint:meta] ${String(violations.length)} violation(s):\n`);
 
   for (const v of violations) {
-    console.error(`  ${v.file}`);
+    const location = v.line !== undefined ? `${v.file}:${String(v.line)}` : v.file;
+    console.error(`  ${location}`);
     console.error(`    ${v.rule}: ${v.message}\n`);
   }
 
