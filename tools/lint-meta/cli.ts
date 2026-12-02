@@ -37,7 +37,8 @@ function checkRulesMdFreshness(): IViolation[] {
     ];
   }
 
-  if (current !== expected) {
+  // A Windows checkout may write RULES.md with CRLF; only content counts.
+  if (current.replace(/\r\n/g, '\n') !== expected) {
     return [
       {
         file: 'tools/lint-meta/RULES.md',

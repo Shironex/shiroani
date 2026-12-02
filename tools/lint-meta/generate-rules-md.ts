@@ -80,7 +80,8 @@ export function main(checkMode = process.argv.includes('--check')): void {
   if (checkMode) {
     const current = readFileSync(RULES_PATH, 'utf8');
 
-    if (current !== content) {
+    // A Windows checkout may write RULES.md with CRLF; only content counts.
+    if (current.replace(/\r\n/g, '\n') !== content) {
       console.error(
         '[generate:lint-meta-docs] RULES.md is out of date: run pnpm generate:lint-meta-docs'
       );
