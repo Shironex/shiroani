@@ -23,6 +23,10 @@ export function buildRuleCatalog(): IRuleCatalogRow[] {
   }));
 }
 
+function escapeTableCell(value: string): string {
+  return value.replace(/\|/gu, '\\|');
+}
+
 function formatAlignedMarkdownTable(
   headers: readonly string[],
   bodyRows: readonly (readonly string[])[]
@@ -46,7 +50,7 @@ function formatRulesTable(rows: IRuleCatalogRow[]): string {
       `\`${row.id}\``,
       row.category,
       row.ciCritical ? '**yes**' : 'no',
-      row.description,
+      escapeTableCell(row.description),
     ])
   );
 }
@@ -60,10 +64,9 @@ Run \`pnpm lint:meta --list-rules\` for the machine-readable list from the regis
 
 ## Adding a rule
 
-1. Pick a category folder under \`tools/lint-meta/rules/\`.
-2. Export an \`IMetaRule\` object with \`id\`, \`category\`, \`description\`, and \`run(ctx)\`.
-3. Register it in \`tools/lint-meta/registry.ts\`.
-4. Run \`pnpm generate:lint-meta-docs\` to refresh this file.
+1. Prefer a published factory from \`@noctcore/lint-meta-rules\`, or export a local \`IMetaRule\` object.
+2. Register it in \`tools/lint-meta/registry.ts\`.
+3. Run \`pnpm generate:lint-meta-docs\` to refresh this file.
 
 ## Rules
 
@@ -79,7 +82,7 @@ export function main(checkMode = process.argv.includes('--check')): void {
 
     if (current !== content) {
       console.error(
-        '[generate:lint-meta-docs] RULES.md is out of date — run pnpm generate:lint-meta-docs'
+        '[generate:lint-meta-docs] RULES.md is out of date: run pnpm generate:lint-meta-docs'
       );
       process.exit(1);
     }

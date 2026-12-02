@@ -1,12 +1,12 @@
-import type { IMetaContext, IMetaRule, IViolation } from './types';
+import type { IMetaCtx, IMetaRule, IViolation } from './types';
 
-export function runMetaRules(rules: readonly IMetaRule[], ctx: IMetaContext): IViolation[] {
+export function runMetaRules(rules: readonly IMetaRule[], ctx: IMetaCtx): IViolation[] {
   return rules.flatMap(rule => (rule.run ? rule.run(ctx) : []));
 }
 
 export async function runMetaRulesAsync(
   rules: readonly IMetaRule[],
-  ctx: IMetaContext
+  ctx: IMetaCtx
 ): Promise<IViolation[]> {
   const results: IViolation[][] = [];
 
