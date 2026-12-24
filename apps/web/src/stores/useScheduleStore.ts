@@ -203,7 +203,8 @@ export const useScheduleStore = create<ScheduleStore>()(
                 state => ({
                   schedule: { ...state.schedule, [result.date]: result.entries },
                   isLoading: background ? state.isLoading : false,
-                  error: null,
+                  // The user may have opened another day meanwhile: keep that day's error.
+                  error: background && state.selectedDay !== date ? state.error : null,
                 }),
                 undefined,
                 'schedule/dailyResult'
@@ -228,7 +229,10 @@ export const useScheduleStore = create<ScheduleStore>()(
                 state => ({
                   schedule: { ...state.schedule, ...result.schedule },
                   isLoading: background ? state.isLoading : false,
-                  error: null,
+                  error:
+                    background && getWeekStartStr(state.selectedDay) !== startDate
+                      ? state.error
+                      : null,
                 }),
                 undefined,
                 'schedule/weeklyResult'

@@ -121,6 +121,24 @@ describe('useScheduleStore', () => {
       expect(useScheduleStore.getState().isLoading).toBe(false);
     });
 
+    it.each([
+      ['daily', { date: DAY, entries: [ENTRY] }],
+      ['weekly', { schedule: { [DAY]: [ENTRY] } }],
+    ] as const)('keeps the error of a day opened meanwhile (%s)', async (viewMode, response) => {
+      useScheduleStore.setState({ viewMode, schedule: { [DAY]: [ENTRY] } });
+      let finishRefresh = (_: unknown) => {};
+      invoke.mockReturnValueOnce(new Promise(resolve => (finishRefresh = resolve)));
+      invoke.mockRejectedValueOnce(new Error('offline'));
+
+      useScheduleStore.getState().refreshAfterResume();
+      useScheduleStore.getState().selectDay('2026-11-20');
+      await flush();
+      finishRefresh(response);
+      await flush();
+
+      expect(useScheduleStore.getState().error).toBe('offline');
+    });
+
     it('does not end the loading state of a day the user opened meanwhile', async () => {
       useScheduleStore.setState({ schedule: { [DAY]: [ENTRY] } });
       invoke.mockResolvedValueOnce({ date: DAY, entries: [ENTRY] });

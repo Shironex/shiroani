@@ -353,7 +353,6 @@ export const useFeedStore = create<FeedStore>()(
 
         refreshAfterResume: () => {
           // A reload would replace those pages with page one and lose the user's place.
-          // New items still arrive through NEW_ITEMS.
           if (get().items.length > PAGE_SIZE) return;
           get().loadInitialData();
         },
