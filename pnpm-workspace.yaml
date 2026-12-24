@@ -49,7 +49,7 @@ overrides:
   # the `electron` range in apps/desktop/package.json and re-pins the lockfile
   # (a `<42` ceiling held the app on 41.10.5 while package.json said ^42).
   # Bump this and apps/desktop/package.json together.
-  electron: '>=44.9.3 <45'
+  electron: '>=44.13.2 <45'
   # node-abi must know the current Electron major's ABI or `electron-builder
   # install-app-deps` aborts with "Could not detect abi for version 44.x and
   # runtime electron", silently leaving native modules built for the old ABI.
