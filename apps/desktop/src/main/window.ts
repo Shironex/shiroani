@@ -256,14 +256,14 @@ export async function createMainWindow(browserManager: BrowserManager): Promise<
   });
 
   // Block external URL navigation in renderer, open in system browser instead
-  const rendererFileUrl = isDev ? null : getRendererUrl();
+  const rendererUrl = getRendererUrl();
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
     let isAllowed: boolean;
     try {
       isAllowed = isDev
         ? new URL(url).origin === `http://localhost:${VITE_DEV_PORT}`
-        : url === rendererFileUrl;
+        : url === rendererUrl;
     } catch {
       isAllowed = false;
     }
@@ -288,11 +288,12 @@ export async function createMainWindow(browserManager: BrowserManager): Promise<
       logger.error('Make sure the web app is running: pnpm dev:web (in another terminal)');
     });
   } else {
-    // Production: load from built files
-    const indexPath = path.join(__dirname, '../renderer/index.html');
-    logger.info('Running in production mode - loading from:', indexPath);
+    // Production: load from built files. Not `loadFile`: it encodes some characters
+    // (such as `%`) differently from `getRendererUrl`, and the backend sender guard
+    // compares the frame against that URL.
+    logger.info('Running in production mode - loading from:', rendererUrl);
 
-    mainWindow.loadFile(indexPath).catch(err => {
+    mainWindow.loadURL(rendererUrl).catch(err => {
       logger.error('Failed to load renderer:', err);
     });
   }
