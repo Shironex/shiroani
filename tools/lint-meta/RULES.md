@@ -4,23 +4,16 @@ Run `pnpm lint:meta --list-rules` for the machine-readable list from the registr
 
 ## Adding a rule
 
-1. Pick a category folder under `tools/lint-meta/rules/`.
-2. Export an `IMetaRule` object with `id`, `category`, `description`, and `run(ctx)`.
-3. Register it in `tools/lint-meta/registry.ts`.
-4. Run `pnpm generate:lint-meta-docs` to refresh this file.
+1. Prefer a published factory from `@noctcore/lint-meta-rules`, or export a local `IMetaRule` object.
+2. Register it in `tools/lint-meta/registry.ts`.
+3. Run `pnpm generate:lint-meta-docs` to refresh this file.
 
 ## Rules
 
-| Rule ID                           | Category    | CI-critical | What it guards                                                                                 |
-| --------------------------------- | ----------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| `eslint-config-no-warn`           | config      | no          | ESLint severities must be "error" or "off", not "warn".                                        |
-| `eslint-override-paths-exist`     | config      | no          | Literal file paths in eslint.config.\* overrides must exist on disk.                           |
-| `env-cascade-drift`               | config      | no          | Joi env-schema keys must be documented in .env.example.                                        |
-| `no-inline-lint-disable`          | source-text | no          | Source files must not contain inline eslint-disable directives.                                |
-| `no-ts-ignore`                    | source-text | no          | Source files must not contain @ts-ignore / @ts-expect-error suppressions.                      |
-| `skipped-tests-need-tracking`     | testing     | no          | Skipped tests (.skip/.fixme/xit/xdescribe) must carry an issue URL or TODO(@owner).            |
-| `routes-require-test-sibling`     | testing     | **yes**     | nestjs-trpc _.router.ts files must have a co-located _.router.spec.ts.                         |
-| `github-actions-permissions`      | ci          | no          | GitHub Actions workflows must declare a top-level permissions block.                           |
-| `github-actions-timeout-required` | ci          | no          | GitHub Actions jobs must declare an explicit timeout-minutes (reusable-workflow calls exempt). |
-| `launch-path-parity`              | ci          | **yes**     | apps/api launch path (package.json/Dockerfile/CI) must match the emitted entrypoint.           |
-| `pre-push-ci-parity`              | ci          | **yes**     | pre-push manifest commands must appear verbatim in the mirrored CI workflow.                   |
+| Rule ID                                      | Category    | CI-critical | What it guards                                                                                                                                                                                 |
+| -------------------------------------------- | ----------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eslint-config-no-warn`                      | config      | **yes**     | Every rule in the RESOLVED ESLint config is "error" or "off", never "warn", including severities a spread preset injects.                                                                      |
+| `eslint-override-paths-exist`                | config      | **yes**     | Paths written in an ESLint flat config `files` or `ignores` entry (and the directory a `files` glob starts in) must exist, so a moved folder cannot leave an override that applies to nothing. |
+| `no-inline-lint-disable`                     | source-text | **yes**     | Hand-written source must not carry inline eslint-disable directives; a deliberate exception belongs in a scoped config override.                                                               |
+| `no-ts-ignore`                               | source-text | **yes**     | Hand-written source must not suppress TypeScript errors with @ts-ignore (or @ts-expect-error unless allowed).                                                                                  |
+| `github-actions-least-privilege-permissions` | ci          | **yes**     | GitHub Actions workflows declare a read-only top-level `permissions:` (no `write-all`/`read-all`, no `<scope>: write`); writes go on the job that needs them.                                  |

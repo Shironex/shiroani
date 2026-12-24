@@ -1,122 +1,47 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import type { IMetaContext } from './types';
+import { type IMetaCtx, portableFileGlob } from '@noctcore/harness';
 
-export const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
-
-// Per-workspace subdirs holding first-party source worth scanning.
-const WORKSPACE_SOURCE_SUBDIRS = ['src', 'test', 'tests'] as const;
-
-// Monorepo roots that contain workspaces.
-const WORKSPACE_GROUPS = ['apps', 'packages'] as const;
-
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage']);
-
-export function collectSourceFiles(dir: string): string[] {
-  const out: string[] = [];
-  let entries: string[];
-
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return out;
-  }
-
-  for (const entry of entries) {
-    const full = join(dir, entry);
-    const stat = statSync(full);
-
-    if (stat.isDirectory()) {
-      if (SKIP_DIRS.has(entry)) {
-        continue;
-      }
-      out.push(...collectSourceFiles(full));
-      continue;
-    }
-
-    if (stat.isFile() && SOURCE_EXTENSIONS.has(extname(full))) {
-      out.push(full);
-    }
-  }
-
-  return out;
+interface IExecError {
+  readonly status?: number;
+  readonly stdout?: string;
+  readonly stderr?: string;
 }
 
-function listWorkspaces(root: string): string[] {
-  const workspaces: string[] = [];
-
-  for (const group of WORKSPACE_GROUPS) {
-    const groupDir = join(root, group);
-    let entries: string[];
-
-    try {
-      entries = readdirSync(groupDir);
-    } catch {
-      continue;
-    }
-
-    for (const entry of entries) {
-      const full = join(groupDir, entry);
-      if (statSync(full).isDirectory()) {
-        workspaces.push(full);
-      }
-    }
-  }
-
-  return workspaces;
-}
-
-export function findWorkflows(dir: string): string[] {
-  const out: string[] = [];
-  let entries: string[];
-
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return out;
-  }
-
-  for (const entry of entries) {
-    const full = join(dir, entry);
-    if (statSync(full).isFile() && (entry.endsWith('.yml') || entry.endsWith('.yaml'))) {
-      out.push(full);
-    }
-  }
-
-  return out;
-}
-
-/*
- * Workflows live at the repository root. Walk up from `root` to the nearest
- * `.github/workflows` so CI rules always scan the workflows that actually run,
- * whether invoked from the repo root or a nested checkout.
- */
-export function resolveWorkflowsDir(root: string): string {
-  let current = root;
-
-  for (;;) {
-    const candidate = join(current, '.github', 'workflows');
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-
-    const parent = dirname(current);
-    if (parent === current) {
-      return join(root, '.github', 'workflows');
-    }
-    current = parent;
-  }
-}
-
-export function buildContext(root: string): IMetaContext {
-  const sourceFiles = listWorkspaces(root).flatMap(workspace =>
-    WORKSPACE_SOURCE_SUBDIRS.flatMap(subdir => collectSourceFiles(join(workspace, subdir)))
-  );
-
+export function buildContext(root: string): IMetaCtx {
   return {
     root,
-    sourceFiles,
-    workflowFiles: findWorkflows(resolveWorkflowsDir(root)),
+    read(rel: string): string | null {
+      try {
+        return readFileSync(join(root, rel), 'utf8').replace(/\r\n/gu, '\n');
+      } catch {
+        return null;
+      }
+    },
+    exists(rel: string): boolean {
+      return existsSync(join(root, rel));
+    },
+    glob(pattern: string): string[] {
+      return portableFileGlob(pattern, root);
+    },
+    exec(cmd: string): { code: number; stdout: string; stderr: string } {
+      try {
+        const stdout = execSync(cmd, {
+          cwd: root,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        return { code: 0, stdout, stderr: '' };
+      } catch (err: unknown) {
+        const execErr = err as IExecError;
+        return {
+          code: typeof execErr.status === 'number' ? execErr.status : 1,
+          stdout: typeof execErr.stdout === 'string' ? execErr.stdout : '',
+          stderr: typeof execErr.stderr === 'string' ? execErr.stderr : '',
+        };
+      }
+    },
   };
 }

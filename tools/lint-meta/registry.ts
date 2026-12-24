@@ -1,17 +1,36 @@
-import { eslintConfigNoWarnRule } from './rules/config/eslint-config-no-warn';
-import { noInlineLintDisableRule, noTsIgnoreRule } from './rules/source-text/forbidden-text';
-import { skippedTestsNeedTrackingRule } from './rules/testing/skipped-tests-need-tracking';
+import {
+  createEslintOverridePathsExistRule,
+  createGithubActionsLeastPrivilegePermissionsRule,
+} from '@noctcore/lint-meta-rules';
+import { createEslintConfigNoWarnRule } from '@noctcore/lint-meta-rules/resolved-config';
+import {
+  createNoInlineLintDisableRule,
+  createNoTsIgnoreRule,
+} from '@noctcore/lint-meta-rules/typescript';
+
 import type { IMetaRule } from './types';
 
 /*
- * ShiroAni-applicable meta rules. The template also ships nestjs-trpc route,
- * tenancy env-cascade, CI launch-path/pre-push-parity, and GitHub-Actions rules
- * — those are deferred or template-specific and intentionally not wired here
- * (the rule files remain under rules/ for later adoption).
+ * Test and mock files legitimately use inline eslint-disable to stub partial
+ * mocks or exercise edge cases forbidden in production source.
  */
+const TEST_AND_MOCK_FILES = [
+  '**/*.test.{ts,tsx}',
+  '**/*.spec.{ts,tsx}',
+  '**/__tests__/**',
+  '**/__mocks__/**',
+  '**/test/**',
+  '**/tests/**',
+] as const;
+
 export const META_RULES: readonly IMetaRule[] = [
-  eslintConfigNoWarnRule,
-  noInlineLintDisableRule,
-  noTsIgnoreRule,
-  skippedTestsNeedTrackingRule,
+  createEslintConfigNoWarnRule(),
+  createEslintOverridePathsExistRule(),
+  createNoInlineLintDisableRule({ allowedFiles: TEST_AND_MOCK_FILES }),
+  createNoTsIgnoreRule(),
+  // labeler.yml, mirror-issue-labels.yml and release.yml currently grant
+  // pull-requests/contents write at workflow level; tighten once moved to jobs.
+  createGithubActionsLeastPrivilegePermissionsRule({
+    allowTopLevelWrite: ['contents', 'pull-requests'],
+  }),
 ];
