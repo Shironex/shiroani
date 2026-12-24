@@ -9,8 +9,8 @@ vi.mock('@/lib/backend', () => ({
 }));
 
 const TWENTY_MINUTES_MS = 1_200_000;
-/** A read and a write, each up to about 74 s with retries and backoff. */
-const SLOWEST_ENTRY_SYNC_MS = 148_000;
+/** Viewer, read and write requests, each up to about 74 s with retries and backoff. */
+const SLOWEST_ENTRY_SYNC_MS = 222_000;
 
 describe.each([
   ['AniList', useAniListSyncStore, 'anilist-sync:run', 'anilist-sync:progress'],
