@@ -126,10 +126,83 @@ export function localizeReleases(locale: Locale): ResolvedRelease[] {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.6.0',
+    shortDate: '24.12.2026',
+    type: 'minor',
+    latest: true,
+    pl: {
+      date: '24 grudnia 2026',
+      title: 'Szybszy start i duże importy',
+      description:
+        'Przebudowaliśmy wnętrze aplikacji. Uruchamia się szybciej, radzi sobie z dużymi kopiami zapasowymi i nie potrzebuje już lokalnego serwera na Twoim komputerze. Wygląda i działa tak jak wcześniej.',
+      categories: [
+        {
+          kind: 'polish',
+          label: 'Szybkość i wygoda',
+          entries: [
+            'Aplikacja uruchamia się szybciej',
+            'Możesz importować kopie zapasowe do 100 MB, wcześniej nie działały już pliki większe niż około 1 MB',
+            'Eksport ostrzega, gdy plik będzie za duży, żeby go potem zaimportować',
+            'Po wybudzeniu komputera harmonogram i aktualności odświeżają się same',
+          ],
+        },
+        {
+          kind: 'fix',
+          label: 'Poprawki',
+          entries: [
+            'Eksport, synchronizacja pojedynczego anime i wczytywanie artykułów nie zgłaszają już błędu po 10 sekundach, gdy połączenie jest wolne',
+          ],
+        },
+        {
+          kind: 'security',
+          label: 'Bezpieczeństwo',
+          entries: [
+            'Aplikacja nie uruchamia już lokalnego serwera, z którym mogłyby łączyć się inne programy',
+            'Zaktualizowany silnik przeglądarki z nowymi poprawkami z Chromium',
+            'Załatane luki bezpieczeństwa w bibliotekach używanych przez aplikację',
+          ],
+        },
+      ],
+    },
+    en: {
+      date: 'December 24, 2026',
+      title: 'Faster start and large imports',
+      description:
+        'We rebuilt the inside of the app. It starts faster, handles large backups and no longer needs a local server on your computer. It looks and works the same as before.',
+      categories: [
+        {
+          kind: 'polish',
+          label: 'Speed & comfort',
+          entries: [
+            'The app starts faster',
+            'You can import backups up to 100 MB, where files over about 1 MB used to fail',
+            'Export warns you when a file will be too big to import again',
+            'The schedule and the feed refresh on their own after your computer wakes up',
+          ],
+        },
+        {
+          kind: 'fix',
+          label: 'Fixes',
+          entries: [
+            'Export, syncing a single anime and loading articles no longer report an error after 10 seconds on a slow connection',
+          ],
+        },
+        {
+          kind: 'security',
+          label: 'Security',
+          entries: [
+            'The app no longer runs a local server that other programs could connect to',
+            'Updated browser engine with recent fixes from Chromium',
+            'Patched security vulnerabilities in libraries the app uses',
+          ],
+        },
+      ],
+    },
+  },
+  {
     version: '1.5.2',
     shortDate: '01.11.2026',
     type: 'minor',
-    latest: true,
     pl: {
       date: '1 listopada 2026',
       title: 'Strony działają w przeglądarce lepiej',
