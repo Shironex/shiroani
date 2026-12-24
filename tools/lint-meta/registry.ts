@@ -1,6 +1,7 @@
 import {
   createEslintOverridePathsExistRule,
   createGithubActionsLeastPrivilegePermissionsRule,
+  createGithubActionsTimeoutRequiredRule,
 } from '@noctcore/lint-meta-rules';
 import { createEslintConfigNoWarnRule } from '@noctcore/lint-meta-rules/resolved-config';
 import {
@@ -28,9 +29,6 @@ export const META_RULES: readonly IMetaRule[] = [
   createEslintOverridePathsExistRule(),
   createNoInlineLintDisableRule({ allowedFiles: TEST_AND_MOCK_FILES }),
   createNoTsIgnoreRule(),
-  // labeler.yml, mirror-issue-labels.yml and release.yml currently grant
-  // pull-requests/contents write at workflow level; tighten once moved to jobs.
-  createGithubActionsLeastPrivilegePermissionsRule({
-    allowTopLevelWrite: ['contents', 'pull-requests'],
-  }),
+  createGithubActionsLeastPrivilegePermissionsRule(),
+  createGithubActionsTimeoutRequiredRule(),
 ];
