@@ -1,18 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FeedEvents } from '@shiroani/shared';
+import { FeedEvents, type FeedItem } from '@shiroani/shared';
 
-const { emitWithErrorHandling, getSocket } = vi.hoisted(() => ({
-  emitWithErrorHandling: vi.fn(),
-  getSocket: vi.fn(() => ({
-    on: vi.fn(),
-    off: vi.fn(),
-    recovered: false,
-  })),
+const { invokeBackend } = vi.hoisted(() => ({
+  invokeBackend: vi.fn(),
 }));
 
-vi.mock('@/lib/socket', () => ({
-  emitWithErrorHandling,
-  getSocket,
+vi.mock('@/lib/backend', () => ({
+  invokeBackend,
+  onBackendEvent: vi.fn(() => () => {}),
 }));
 
 import { useFeedStore } from '../useFeedStore';
@@ -37,7 +32,7 @@ function resetFeedState() {
 describe('useFeedStore', () => {
   beforeEach(() => {
     resetFeedState();
-    emitWithErrorHandling.mockReset();
+    invokeBackend.mockReset();
   });
 
   afterEach(() => {
@@ -47,7 +42,7 @@ describe('useFeedStore', () => {
   it('falls back to a direct fetch when refresh completion is never broadcast', async () => {
     vi.useFakeTimers();
 
-    emitWithErrorHandling.mockImplementation((event: string) => {
+    invokeBackend.mockImplementation((event: string) => {
       if (event === FeedEvents.REFRESH) {
         return Promise.resolve({ started: true });
       }
@@ -72,7 +67,7 @@ describe('useFeedStore', () => {
 
     expect(useFeedStore.getState().isRefreshing).toBe(false);
     expect(useFeedStore.getState().isBootstrapping).toBe(false);
-    expect(emitWithErrorHandling).toHaveBeenCalledWith(
+    expect(invokeBackend).toHaveBeenCalledWith(
       FeedEvents.GET_ITEMS,
       expect.objectContaining({
         category: 'all',
@@ -81,5 +76,43 @@ describe('useFeedStore', () => {
         offset: 0,
       })
     );
+  });
+
+  describe('refreshAfterResume', () => {
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: i + 1 }) as FeedItem);
+
+    it('reloads the first page', async () => {
+      invokeBackend.mockResolvedValue({ items: items(30), total: 90, hasMore: true });
+      useFeedStore.setState({ items: items(30) });
+
+      useFeedStore.getState().refreshAfterResume();
+
+      await vi.waitFor(() =>
+        expect(invokeBackend.mock.calls.map(([event]) => event)).toContain(FeedEvents.GET_ITEMS)
+      );
+    });
+
+    it('leaves a list the user has scrolled further into alone', () => {
+      useFeedStore.setState({ items: items(60) });
+
+      useFeedStore.getState().refreshAfterResume();
+
+      expect(invokeBackend).not.toHaveBeenCalled();
+      expect(useFeedStore.getState().items).toHaveLength(60);
+    });
+  });
+
+  it('gives article extraction longer than the 12 s page download', () => {
+    invokeBackend.mockReturnValue(new Promise(() => {}));
+
+    useFeedStore.getState().loadArticleContent({
+      id: 1,
+      url: 'https://example.com/a',
+      sourceSupportsFullContent: true,
+    } as FeedItem);
+
+    expect(invokeBackend.mock.calls[0][0]).toBe(FeedEvents.GET_ARTICLE);
+    expect(invokeBackend.mock.calls[0][2]?.timeout).toBeGreaterThan(12_000);
   });
 });

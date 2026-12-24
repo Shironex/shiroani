@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { maybeDevtools } from '@/stores/utils/maybeDevtools';
 import {
-  type SocketStoreSlice,
-  initialSocketState,
-  createSocketActions,
-  createSocketListeners,
-} from '@/stores/utils/createSocketStore';
+  type BackendStoreSlice,
+  initialBackendState,
+  createBackendActions,
+  createBackendListeners,
+} from '@/stores/utils/createBackendStore';
 import {
   type AiringAnime,
   ScheduleEvents,
@@ -13,7 +13,7 @@ import {
   getWeekStart,
   createLogger,
 } from '@shiroani/shared';
-import { emitWithErrorHandling } from '@/lib/socket';
+import { invokeBackend } from '@/lib/backend';
 import { createLocalStorageAccessor } from '@/lib/persisted-storage';
 
 const logger = createLogger('ScheduleStore');
@@ -56,7 +56,7 @@ const prefsStorage = createLocalStorageAccessor<SchedulePrefs>(PREFS_STORAGE_KEY
 /**
  * Schedule store state
  */
-interface ScheduleState extends SocketStoreSlice {
+interface ScheduleState extends BackendStoreSlice {
   /** Airing schedule grouped by ISO date string */
   schedule: Record<string, AiringAnime[]>;
   /** Currently selected day (ISO date string YYYY-MM-DD) */
@@ -69,6 +69,11 @@ interface ScheduleState extends SocketStoreSlice {
   sort: ScheduleSort;
 }
 
+interface FetchOptions {
+  /** Leave the loading and error state alone, so the view keeps showing cached days. */
+  background?: boolean;
+}
+
 /**
  * Schedule store actions
  */
@@ -77,8 +82,12 @@ interface ScheduleActions {
   setViewMode: (mode: 'daily' | 'weekly' | 'timetable') => void;
   toggleLibraryFilter: () => void;
   setSort: (sort: ScheduleSort) => void;
-  fetchDaily: (date: string) => void;
-  fetchWeekly: (startDate: string) => void;
+  /** First load at startup. */
+  loadInitialData: () => void;
+  /** Reload the current view. Days already on screen stay there until new data arrives. */
+  refreshAfterResume: () => void;
+  fetchDaily: (date: string, options?: FetchOptions) => void;
+  fetchWeekly: (startDate: string, options?: FetchOptions) => void;
   getEntriesForDay: (day: string) => AiringAnime[];
   getWeekDays: () => string[];
   initListeners: () => void;
@@ -86,6 +95,12 @@ interface ScheduleActions {
 }
 
 type ScheduleStore = ScheduleState & ScheduleActions;
+
+/**
+ * The response is the only delivery path, so a timeout loses the data. One AniList
+ * request can take about 74 s with retries and backoff.
+ */
+const SCHEDULE_TIMEOUT_MS = 90_000;
 
 function getWeekStartStr(dateStr: string): string {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -95,58 +110,14 @@ function getWeekStartStr(dateStr: string): string {
 export const useScheduleStore = create<ScheduleStore>()(
   maybeDevtools(
     (set, get) => {
-      const socketActions = createSocketActions<ScheduleStore>(set, 'schedule');
+      const backendActions = createBackendActions<ScheduleStore>(set, 'schedule');
 
-      const { initListeners, cleanupListeners } = createSocketListeners<ScheduleStore>(
+      const { initListeners, cleanupListeners } = createBackendListeners<ScheduleStore>(
         get,
         set,
         'schedule',
         {
-          listeners: [
-            {
-              event: ScheduleEvents.DAILY_RESULT,
-              handler: data => {
-                const result = data as { date: string; entries: AiringAnime[] };
-                set(
-                  state => ({
-                    schedule: {
-                      ...state.schedule,
-                      [result.date]: result.entries,
-                    },
-                    isLoading: false,
-                  }),
-                  undefined,
-                  'schedule/dailyResult'
-                );
-              },
-            },
-            {
-              event: ScheduleEvents.WEEKLY_RESULT,
-              handler: data => {
-                const result = data as { schedule: Record<string, AiringAnime[]> };
-                set(
-                  state => ({
-                    schedule: {
-                      ...state.schedule,
-                      ...result.schedule,
-                    },
-                    isLoading: false,
-                  }),
-                  undefined,
-                  'schedule/weeklyResult'
-                );
-              },
-            },
-          ],
-          onConnect: () => {
-            const { selectedDay, viewMode } = get();
-            if (viewMode === 'daily') {
-              get().fetchDaily(selectedDay);
-            } else {
-              // Both 'weekly' and 'timetable' use weekly data
-              get().fetchWeekly(getWeekStartStr(selectedDay));
-            }
-          },
+          listeners: [],
         }
       );
 
@@ -156,15 +127,15 @@ export const useScheduleStore = create<ScheduleStore>()(
 
       return {
         // State
-        ...initialSocketState,
+        ...initialBackendState,
         schedule: {},
         selectedDay: toLocalDate(new Date()),
         viewMode: 'daily',
         onlyInLibrary: initialPrefs.onlyInLibrary,
         sort: initialPrefs.sort,
 
-        // Socket actions
-        ...socketActions,
+        // Backend actions
+        ...backendActions,
 
         // Actions
         selectDay: (day: string) => {
@@ -198,20 +169,80 @@ export const useScheduleStore = create<ScheduleStore>()(
           prefsStorage.set({ onlyInLibrary: get().onlyInLibrary, sort });
         },
 
-        fetchDaily: (date: string) => {
-          set({ isLoading: true }, undefined, 'schedule/fetchingDaily');
-          emitWithErrorHandling(ScheduleEvents.GET_DAILY, { date }).catch((err: Error) => {
-            logger.error('Failed to fetch daily schedule:', err.message);
-            set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchDailyError');
-          });
+        loadInitialData: () => {
+          const { selectedDay, viewMode } = get();
+          if (viewMode === 'daily') {
+            get().fetchDaily(selectedDay);
+          } else {
+            // Both 'weekly' and 'timetable' use weekly data
+            get().fetchWeekly(getWeekStartStr(selectedDay));
+          }
         },
 
-        fetchWeekly: (startDate: string) => {
-          set({ isLoading: true }, undefined, 'schedule/fetchingWeekly');
-          emitWithErrorHandling(ScheduleEvents.GET_WEEKLY, { startDate }).catch((err: Error) => {
-            logger.error('Failed to fetch weekly schedule:', err.message);
-            set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchWeeklyError');
-          });
+        refreshAfterResume: () => {
+          const { selectedDay, viewMode, schedule, getWeekDays } = get();
+          const isDaily = viewMode === 'daily';
+          const visibleDays = isDaily ? [selectedDay] : getWeekDays();
+          const background = visibleDays.some(day => schedule[day] !== undefined);
+          if (isDaily) {
+            get().fetchDaily(selectedDay, { background });
+          } else {
+            get().fetchWeekly(getWeekStartStr(selectedDay), { background });
+          }
+        },
+
+        fetchDaily: (date: string, { background = false }: FetchOptions = {}) => {
+          if (!background) set({ isLoading: true }, undefined, 'schedule/fetchingDaily');
+          invokeBackend<{ date: string }, { date: string; entries: AiringAnime[] }>(
+            ScheduleEvents.GET_DAILY,
+            { date },
+            { timeout: SCHEDULE_TIMEOUT_MS }
+          )
+            .then(result => {
+              set(
+                state => ({
+                  schedule: { ...state.schedule, [result.date]: result.entries },
+                  isLoading: background ? state.isLoading : false,
+                  // The user may have opened another day meanwhile: keep that day's error.
+                  error: background && state.selectedDay !== date ? state.error : null,
+                }),
+                undefined,
+                'schedule/dailyResult'
+              );
+            })
+            .catch((err: Error) => {
+              logger.error('Failed to fetch daily schedule:', err.message);
+              if (background) return;
+              set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchDailyError');
+            });
+        },
+
+        fetchWeekly: (startDate: string, { background = false }: FetchOptions = {}) => {
+          if (!background) set({ isLoading: true }, undefined, 'schedule/fetchingWeekly');
+          invokeBackend<{ startDate: string }, { schedule: Record<string, AiringAnime[]> }>(
+            ScheduleEvents.GET_WEEKLY,
+            { startDate },
+            { timeout: SCHEDULE_TIMEOUT_MS }
+          )
+            .then(result => {
+              set(
+                state => ({
+                  schedule: { ...state.schedule, ...result.schedule },
+                  isLoading: background ? state.isLoading : false,
+                  error:
+                    background && getWeekStartStr(state.selectedDay) !== startDate
+                      ? state.error
+                      : null,
+                }),
+                undefined,
+                'schedule/weeklyResult'
+              );
+            })
+            .catch((err: Error) => {
+              logger.error('Failed to fetch weekly schedule:', err.message);
+              if (background) return;
+              set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchWeeklyError');
+            });
         },
 
         getEntriesForDay: (day: string) => {
