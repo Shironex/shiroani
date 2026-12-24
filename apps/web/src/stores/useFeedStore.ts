@@ -79,8 +79,10 @@ interface FeedState extends BackendStoreSlice {
  */
 interface FeedActions {
   fetchItems: (loadMore?: boolean, options?: { bootstrapIfEmpty?: boolean }) => void;
-  /** First load at startup, and again after the system resumes. */
+  /** First load at startup. */
   loadInitialData: () => void;
+  /** Reload the first page, unless the user has already loaded more pages. */
+  refreshAfterResume: () => void;
   fetchSources: () => void;
   refreshFeeds: (options?: { isBootstrap?: boolean }) => void;
   setCategoryFilter: (category: FeedCategory | 'all') => void;
@@ -345,6 +347,13 @@ export const useFeedStore = create<FeedStore>()(
           void isStartupRefreshEnabled().then(enabled => {
             get().fetchItems(false, { bootstrapIfEmpty: enabled });
           });
+        },
+
+        refreshAfterResume: () => {
+          // A reload would replace those pages with page one and lose the user's place.
+          // New items still arrive through NEW_ITEMS.
+          if (get().items.length > PAGE_SIZE) return;
+          get().loadInitialData();
         },
 
         fetchSources: () => {

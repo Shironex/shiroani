@@ -74,4 +74,63 @@ describe('useScheduleStore', () => {
 
     expect(invoke.mock.calls[0][2]?.timeout).toBeGreaterThanOrEqual(74_000);
   });
+
+  describe('refreshAfterResume', () => {
+    const DAY = '2026-11-02';
+
+    beforeEach(() => {
+      useScheduleStore.setState({ selectedDay: DAY, viewMode: 'daily' });
+    });
+
+    it.each(['daily', 'weekly', 'timetable'] as const)(
+      'keeps the cached %s view on screen while loading and when offline',
+      async viewMode => {
+        useScheduleStore.setState({ viewMode, schedule: { [DAY]: [ENTRY] } });
+        invoke.mockRejectedValue(new Error('offline'));
+
+        useScheduleStore.getState().refreshAfterResume();
+        expect(invoke).toHaveBeenCalledTimes(1);
+        expect(useScheduleStore.getState().isLoading).toBe(false);
+        await flush();
+
+        const state = useScheduleStore.getState();
+        expect(state.schedule[DAY]).toEqual([ENTRY]);
+        expect(state.error).toBeNull();
+      }
+    );
+
+    it('replaces the cached day once new data arrives', async () => {
+      const fresh = { id: 2 } as AiringAnime;
+      useScheduleStore.setState({ schedule: { [DAY]: [ENTRY] } });
+      invoke.mockResolvedValue({ date: DAY, entries: [fresh] });
+
+      useScheduleStore.getState().refreshAfterResume();
+      await flush();
+
+      expect(useScheduleStore.getState().schedule[DAY]).toEqual([fresh]);
+    });
+
+    it('shows loading and the error when there is nothing cached to keep', async () => {
+      invoke.mockRejectedValue(new Error('offline'));
+
+      useScheduleStore.getState().refreshAfterResume();
+      expect(useScheduleStore.getState().isLoading).toBe(true);
+      await flush();
+
+      expect(useScheduleStore.getState().error).toBe('offline');
+      expect(useScheduleStore.getState().isLoading).toBe(false);
+    });
+
+    it('does not end the loading state of a day the user opened meanwhile', async () => {
+      useScheduleStore.setState({ schedule: { [DAY]: [ENTRY] } });
+      invoke.mockResolvedValueOnce({ date: DAY, entries: [ENTRY] });
+      invoke.mockReturnValueOnce(new Promise(() => {}));
+
+      useScheduleStore.getState().refreshAfterResume();
+      useScheduleStore.getState().selectDay('2026-11-03');
+      await flush();
+
+      expect(useScheduleStore.getState().isLoading).toBe(true);
+    });
+  });
 });

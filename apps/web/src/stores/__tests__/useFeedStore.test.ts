@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FeedEvents } from '@shiroani/shared';
+import { FeedEvents, type FeedItem } from '@shiroani/shared';
 
 const { invokeBackend } = vi.hoisted(() => ({
   invokeBackend: vi.fn(),
@@ -76,5 +76,30 @@ describe('useFeedStore', () => {
         offset: 0,
       })
     );
+  });
+
+  describe('refreshAfterResume', () => {
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: i + 1 }) as FeedItem);
+
+    it('reloads the first page', async () => {
+      invokeBackend.mockResolvedValue({ items: items(30), total: 90, hasMore: true });
+      useFeedStore.setState({ items: items(30) });
+
+      useFeedStore.getState().refreshAfterResume();
+
+      await vi.waitFor(() =>
+        expect(invokeBackend.mock.calls.map(([event]) => event)).toContain(FeedEvents.GET_ITEMS)
+      );
+    });
+
+    it('leaves a list the user has scrolled further into alone', () => {
+      useFeedStore.setState({ items: items(60) });
+
+      useFeedStore.getState().refreshAfterResume();
+
+      expect(invokeBackend).not.toHaveBeenCalled();
+      expect(useFeedStore.getState().items).toHaveLength(60);
+    });
   });
 });

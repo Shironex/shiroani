@@ -18,6 +18,8 @@ describe('useAppInitialization', () => {
   const fetchLibrary = vi.fn();
   const loadSchedule = vi.fn();
   const loadFeed = vi.fn();
+  const refreshSchedule = vi.fn();
+  const refreshFeed = vi.fn();
   const listeners = new Map<string, (data: unknown) => void>();
 
   beforeEach(() => {
@@ -33,8 +35,11 @@ describe('useAppInitialization', () => {
       },
     });
     useLibraryStore.setState({ loadInitialData: fetchLibrary });
-    useScheduleStore.setState({ loadInitialData: loadSchedule });
-    useFeedStore.setState({ loadInitialData: loadFeed });
+    useScheduleStore.setState({
+      loadInitialData: loadSchedule,
+      refreshAfterResume: refreshSchedule,
+    });
+    useFeedStore.setState({ loadInitialData: loadFeed, refreshAfterResume: refreshFeed });
     useUpdateStore.setState({ initListeners: () => () => {} });
     useQuickAccessStore.setState({ loadSites: vi.fn(async () => {}) });
     useNewTabStore.setState({ initNewTab: vi.fn(async () => {}) });
@@ -58,10 +63,12 @@ describe('useAppInitialization', () => {
     const { result } = renderHook(() => useAppInitialization());
     await waitFor(() => expect(result.current.ready).toBe(true));
 
+    expect(refreshSchedule).not.toHaveBeenCalled();
+
     act(() => listeners.get(BackendEvents.RESUMED)?.(undefined));
 
-    expect(loadSchedule).toHaveBeenCalledTimes(2);
-    expect(loadFeed).toHaveBeenCalledTimes(2);
+    expect(refreshSchedule).toHaveBeenCalledTimes(1);
+    expect(refreshFeed).toHaveBeenCalledTimes(1);
     expect(fetchLibrary).toHaveBeenCalledTimes(1);
   });
 

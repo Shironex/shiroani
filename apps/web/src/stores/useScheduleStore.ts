@@ -69,6 +69,11 @@ interface ScheduleState extends BackendStoreSlice {
   sort: ScheduleSort;
 }
 
+interface FetchOptions {
+  /** Leave the loading and error state alone, so the view keeps showing cached days. */
+  background?: boolean;
+}
+
 /**
  * Schedule store actions
  */
@@ -77,10 +82,12 @@ interface ScheduleActions {
   setViewMode: (mode: 'daily' | 'weekly' | 'timetable') => void;
   toggleLibraryFilter: () => void;
   setSort: (sort: ScheduleSort) => void;
-  /** First load at startup, and again after the system resumes. */
+  /** First load at startup. */
   loadInitialData: () => void;
-  fetchDaily: (date: string) => void;
-  fetchWeekly: (startDate: string) => void;
+  /** Reload the current view. Days already on screen stay there until new data arrives. */
+  refreshAfterResume: () => void;
+  fetchDaily: (date: string, options?: FetchOptions) => void;
+  fetchWeekly: (startDate: string, options?: FetchOptions) => void;
   getEntriesForDay: (day: string) => AiringAnime[];
   getWeekDays: () => string[];
   initListeners: () => void;
@@ -172,8 +179,20 @@ export const useScheduleStore = create<ScheduleStore>()(
           }
         },
 
-        fetchDaily: (date: string) => {
-          set({ isLoading: true }, undefined, 'schedule/fetchingDaily');
+        refreshAfterResume: () => {
+          const { selectedDay, viewMode, schedule, getWeekDays } = get();
+          const isDaily = viewMode === 'daily';
+          const visibleDays = isDaily ? [selectedDay] : getWeekDays();
+          const background = visibleDays.some(day => schedule[day] !== undefined);
+          if (isDaily) {
+            get().fetchDaily(selectedDay, { background });
+          } else {
+            get().fetchWeekly(getWeekStartStr(selectedDay), { background });
+          }
+        },
+
+        fetchDaily: (date: string, { background = false }: FetchOptions = {}) => {
+          if (!background) set({ isLoading: true }, undefined, 'schedule/fetchingDaily');
           invokeBackend<{ date: string }, { date: string; entries: AiringAnime[] }>(
             ScheduleEvents.GET_DAILY,
             { date },
@@ -183,7 +202,7 @@ export const useScheduleStore = create<ScheduleStore>()(
               set(
                 state => ({
                   schedule: { ...state.schedule, [result.date]: result.entries },
-                  isLoading: false,
+                  isLoading: background ? state.isLoading : false,
                   error: null,
                 }),
                 undefined,
@@ -192,12 +211,13 @@ export const useScheduleStore = create<ScheduleStore>()(
             })
             .catch((err: Error) => {
               logger.error('Failed to fetch daily schedule:', err.message);
+              if (background) return;
               set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchDailyError');
             });
         },
 
-        fetchWeekly: (startDate: string) => {
-          set({ isLoading: true }, undefined, 'schedule/fetchingWeekly');
+        fetchWeekly: (startDate: string, { background = false }: FetchOptions = {}) => {
+          if (!background) set({ isLoading: true }, undefined, 'schedule/fetchingWeekly');
           invokeBackend<{ startDate: string }, { schedule: Record<string, AiringAnime[]> }>(
             ScheduleEvents.GET_WEEKLY,
             { startDate },
@@ -207,7 +227,7 @@ export const useScheduleStore = create<ScheduleStore>()(
               set(
                 state => ({
                   schedule: { ...state.schedule, ...result.schedule },
-                  isLoading: false,
+                  isLoading: background ? state.isLoading : false,
                   error: null,
                 }),
                 undefined,
@@ -216,6 +236,7 @@ export const useScheduleStore = create<ScheduleStore>()(
             })
             .catch((err: Error) => {
               logger.error('Failed to fetch weekly schedule:', err.message);
+              if (background) return;
               set({ isLoading: false, error: err.message }, undefined, 'schedule/fetchWeeklyError');
             });
         },

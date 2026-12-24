@@ -98,8 +98,8 @@ export function useAppInitialization(): { ready: boolean; error: string | null }
         useFeedStore.getState().loadInitialData();
 
         cleanupResumed = onBackendEvent(BackendEvents.RESUMED, () => {
-          useScheduleStore.getState().loadInitialData();
-          useFeedStore.getState().loadInitialData();
+          useScheduleStore.getState().refreshAfterResume();
+          useFeedStore.getState().refreshAfterResume();
         });
 
         // Init updater listeners (IPC-based)
