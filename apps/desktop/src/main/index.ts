@@ -158,7 +158,6 @@ function unregisterAppStatsPowerListeners(): void {
   powerMonitor.off('unlock-screen', appStatsPowerHandlers.unlockScreen);
 }
 
-/** Set up services and event listeners that depend on the main window */
 /**
  * Attach right after the window is created, before anything slow: a window closed
  * earlier would be destroyed instead of hidden, and `activate` could not show it.
@@ -179,6 +178,7 @@ function attachCloseBehavior(win: BrowserWindow): void {
   });
 }
 
+/** Set up services and event listeners that depend on the main window */
 function setupWindowDependentServices(win: BrowserWindow): void {
   const getMascotWindowState = (): MascotWindowState => {
     if (win.isMinimized()) return 'minimized';
