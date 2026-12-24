@@ -9,11 +9,13 @@ vi.mock('@/lib/backend', () => ({
 }));
 
 const TWENTY_MINUTES_MS = 1_200_000;
+/** A read and a write, each up to about 74 s with retries and backoff. */
+const SLOWEST_ENTRY_SYNC_MS = 148_000;
 
 describe.each([
   ['AniList', useAniListSyncStore, 'anilist-sync:run', 'anilist-sync:progress'],
   ['MAL', useMalSyncStore, 'mal-sync:run', 'mal-sync:progress'],
-] as const)('%s full sync', (_name, store, channel, progressChannel) => {
+] as const)('%s sync', (_name, store, channel, progressChannel) => {
   beforeEach(() => {
     vi.mocked(invokeBackend).mockReset();
     vi.mocked(onBackendEvent).mockClear();
@@ -29,5 +31,13 @@ describe.each([
       { timeout: TWENTY_MINUTES_MS }
     );
     expect(vi.mocked(onBackendEvent).mock.calls[0][0]).toBe(progressChannel);
+  });
+
+  it('waits for a slow single entry instead of reporting a failure', async () => {
+    await store.getState().syncEntry(1, 'auto');
+
+    const [, payload, options] = vi.mocked(invokeBackend).mock.calls[0];
+    expect(payload).toEqual({ localId: 1, direction: 'auto' });
+    expect(options?.timeout).toBeGreaterThanOrEqual(SLOWEST_ENTRY_SYNC_MS);
   });
 });

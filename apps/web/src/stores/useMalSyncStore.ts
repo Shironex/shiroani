@@ -48,6 +48,9 @@ function requestForMode(mode: FullSyncDirection): FullSyncRequest {
  */
 const SYNC_TIMEOUT_MS = 1_200_000; // 20 min
 
+/** One entry is a read and a write, and each can spend over a minute on retries. */
+const ENTRY_SYNC_TIMEOUT_MS = 180_000; // 3 min
+
 /** Generic i18n key surfaced when a MAL sync fails; resolved in the component. */
 const SYNC_ERROR_KEY = 'accounts:mal.sync.error';
 
@@ -189,7 +192,8 @@ export const useMalSyncStore = create<MalSyncStore>()(
           try {
             const result = await invokeBackend<SyncEntryRequest, SyncEntryResult>(
               MalSyncEvents.SYNC_ENTRY,
-              { localId, direction }
+              { localId, direction },
+              { timeout: ENTRY_SYNC_TIMEOUT_MS }
             );
             return result.action;
           } catch (error) {

@@ -74,10 +74,11 @@ describe('ExportDialog', () => {
   it('auto-triggers the export with the given type and selected ids on open', () => {
     render(<ExportDialog open onOpenChange={() => {}} type="diary" selectedIds={[1, 2, 3]} />);
     expect(invokeBackend).toHaveBeenCalledTimes(1);
-    expect(invokeBackend).toHaveBeenCalledWith(expect.any(String), {
-      type: 'diary',
-      ids: [1, 2, 3],
-    });
+    expect(invokeBackend).toHaveBeenCalledWith(
+      expect.any(String),
+      { type: 'diary', ids: [1, 2, 3] },
+      { timeout: 60_000 }
+    );
   });
 
   it('shows the preparing state while the export is in flight', () => {

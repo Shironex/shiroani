@@ -34,6 +34,8 @@ const logger = createLogger('FeedStore');
 
 const PAGE_SIZE = 30;
 const REFRESH_FALLBACK_MS = 35_000;
+/** The backend gives the page itself 12 s to download, then has to parse it. */
+const ARTICLE_TIMEOUT_MS = 20_000;
 const MAX_READ_IDS = 5000;
 
 async function isStartupRefreshEnabled(): Promise<boolean> {
@@ -518,9 +520,11 @@ export const useFeedStore = create<FeedStore>()(
             'feed/articleLoading'
           );
 
-          invokeBackend<FeedGetArticlePayload, FeedGetArticleResult>(FeedEvents.GET_ARTICLE, {
-            url: item.url,
-          })
+          invokeBackend<FeedGetArticlePayload, FeedGetArticleResult>(
+            FeedEvents.GET_ARTICLE,
+            { url: item.url },
+            { timeout: ARTICLE_TIMEOUT_MS }
+          )
             .then(result => {
               if (result.contentHtml) {
                 set(

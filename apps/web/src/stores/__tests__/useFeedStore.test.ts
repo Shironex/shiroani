@@ -102,4 +102,17 @@ describe('useFeedStore', () => {
       expect(useFeedStore.getState().items).toHaveLength(60);
     });
   });
+
+  it('gives article extraction longer than the 12 s page download', () => {
+    invokeBackend.mockReturnValue(new Promise(() => {}));
+
+    useFeedStore.getState().loadArticleContent({
+      id: 1,
+      url: 'https://example.com/a',
+      sourceSupportsFullContent: true,
+    } as FeedItem);
+
+    expect(invokeBackend.mock.calls[0][0]).toBe(FeedEvents.GET_ARTICLE);
+    expect(invokeBackend.mock.calls[0][2]?.timeout).toBeGreaterThan(12_000);
+  });
 });

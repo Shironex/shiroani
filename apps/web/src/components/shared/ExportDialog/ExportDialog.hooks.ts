@@ -12,6 +12,9 @@ const EXPORT_FILENAME: Record<string, string> = {
   all: 'shiroani_all.json',
 };
 
+/** A large library with long diary entries takes a while to read and send over. */
+const EXPORT_TIMEOUT_MS = 60_000;
+
 type IUseExportDialogArgs = Pick<
   IExportDialogProps,
   'open' | 'onOpenChange' | 'type' | 'selectedIds'
@@ -44,7 +47,8 @@ export function useExportDialog({
     try {
       const response = await invokeBackend<ExportRequest, ExportResponse>(
         ImportExportEvents.EXPORT,
-        { type, ids: selectedIds }
+        { type, ids: selectedIds },
+        { timeout: EXPORT_TIMEOUT_MS }
       );
       transition({ step: 'success', data: response });
     } catch (err) {
