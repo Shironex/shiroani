@@ -159,6 +159,26 @@ function unregisterAppStatsPowerListeners(): void {
 }
 
 /** Set up services and event listeners that depend on the main window */
+/**
+ * Attach right after the window is created, before anything slow: a window closed
+ * earlier would be destroyed instead of hidden, and `activate` could not show it.
+ */
+function attachCloseBehavior(win: BrowserWindow): void {
+  win.on('close', event => {
+    if (process.platform === 'darwin' && !isShuttingDown) {
+      // On macOS the red traffic-light button should hide the app instead of
+      // destroying the main window. This keeps tray/mascot integrations stable.
+      event.preventDefault();
+      win.hide();
+    } else if (process.platform !== 'darwin') {
+      // On Windows/Linux, closing the main window should fully quit the app.
+      // Hidden auxiliary windows (e.g. mascot context menu) would otherwise
+      // prevent 'window-all-closed' from firing, so we quit explicitly.
+      app.quit();
+    }
+  });
+}
+
 function setupWindowDependentServices(win: BrowserWindow): void {
   const getMascotWindowState = (): MascotWindowState => {
     if (win.isMinimized()) return 'minimized';
@@ -178,20 +198,6 @@ function setupWindowDependentServices(win: BrowserWindow): void {
 
   // Let the Discord RPC service push connection-status updates to this window.
   setDiscordRpcWindow(win);
-
-  win.on('close', event => {
-    if (process.platform === 'darwin' && !isShuttingDown) {
-      // On macOS the red traffic-light button should hide the app instead of
-      // destroying the main window. This keeps tray/mascot integrations stable.
-      event.preventDefault();
-      win.hide();
-    } else if (process.platform !== 'darwin') {
-      // On Windows/Linux, closing the main window should fully quit the app.
-      // Hidden auxiliary windows (e.g. mascot context menu) would otherwise
-      // prevent 'window-all-closed' from firing, so we quit explicitly.
-      app.quit();
-    }
-  });
 
   // Wire window state changes to mascot visibility mode
   win.on('minimize', syncMascotVisibility);
@@ -242,6 +248,7 @@ async function bootstrap(): Promise<void> {
   logger.info('Log file location:', getLogPath());
   browserManager.init();
   mainWindow = await createMainWindow(browserManager);
+  attachCloseBehavior(mainWindow);
   setMascotMainWindow(mainWindow);
 
   // Initialize Discord Rich Presence (non-blocking, handles Discord not running).
@@ -448,19 +455,20 @@ app.on('window-all-closed', () => {
 
 app.on('activate', async () => {
   logger.info('App activated');
-  // Before bootstrap finishes there is nothing to show yet, and bootstrap creates
-  // the window itself. During shutdown `mainWindow` is already null, and a new
-  // window would register handlers against a backend that is closing.
-  if (!bootstrapped || isShuttingDown) return;
+  if (isShuttingDown) return;
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     showMainWindow(mainWindow);
     return;
   }
 
+  // Until bootstrap finishes, it creates the window itself.
+  if (!bootstrapped) return;
+
   // Recreate the main window even if auxiliary mascot/menu windows still exist.
   cleanupIpcHandlers();
   mainWindow = await createMainWindow(browserManager);
+  attachCloseBehavior(mainWindow);
   setContextMenuMainWindow(mainWindow);
   setupWindowDependentServices(mainWindow);
   showMainWindow(mainWindow);
